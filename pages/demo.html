@@ -19,6 +19,7 @@
   #loading .err { color: #f87171; }
   #loading .warn { color: #fbbf24; }
   .btn { margin-top: 14px; background: rgba(0,240,255,.15); border: 1px solid #00f0ff; color: #00f0ff; padding: 7px 18px; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: 800; }
+  #htmlFrame { width: 100%; height: 100%; border: none; display: none; background: #fff; }
 </style>
 </head>
 <body>
@@ -34,7 +35,9 @@
   </div>
 </div>
 
-<div id="applet"></div>
+<div id="applet">
+  <iframe id="htmlFrame"></iframe>
+</div>
 
 <script>
 (function () {
@@ -42,6 +45,24 @@
   var id = (params.get('id') || '').toUpperCase();
   document.getElementById('title').innerText = id ? ('模型演示：' + id) : '动态可视化交互模型';
 
+  /* =========================================================
+     方案A：GP-13 独立网页映射
+     - 如果直接访问 pages/demo.html?id=GP-13，这里会 iframe 嵌入
+     - 如果从图谱点击，graph.js 已用 window.open 新标签打开此映射路径
+     ========================================================= */
+  var htmlMap = {
+    'GP-13': '../files/GP-13-Second-Important-Limit.html'
+  };
+
+  if (htmlMap[id]) {
+    document.getElementById('loading').style.display = 'none';
+    var frame = document.getElementById('htmlFrame');
+    frame.src = htmlMap[id];
+    frame.style.display = 'block';
+    return;
+  }
+
+  // ===== 以下为 GeoGebra .ggb 加载逻辑（GP-13 不在此列） =====
   var fileMap = {
     'GP-01': 'files/GP-01_Interval_Neighborhood_Number_Line.ggb',
     'GP-02': 'files/GP-02_Supremum_Infimum_Dynamic.ggb',
@@ -70,7 +91,6 @@
     return;
   }
 
-  // ① 先造实例，第二个参数 false = 不自动注入（关键！别让它抢跑猜路径）
   var ggbApp = new GGBApplet({
     "appName": "classic",
     "filename": ggbFile,
@@ -84,42 +104,34 @@
     "useBrowserForJS": false,
     "language": "zh",
     "borderColor": "#0b0e14"
-  }, false);   // ← false：手动掌控时序
+  }, false);
 
-  // ② 注入前 强制指定 web3d  引擎路径（单斜杠，线上 Linux 才认）
-  ggbApp.setHTML5Codebase('../js/ggb/HTML5/5.0/web3d/');
+  // ✅ 离线库路径（到 5.0，不带 web3d）
+  ggbApp.setHTML5Codebase('../js/ggb/HTML5/5.0/');
 
-  // ③ 最后才手动注入 → 这次一定会带着正确路径去拉 web3d.nocache.js
   function injectSafely() {
     try {
       ggbApp.inject('applet', 'html5');
     } catch (e) {
       console.error('GeoGebra 注入失败:', e);
       fail('<span class="err">❌ 模型注入异常</span><br>'
-         + '<span style="font-size:12px;color:#8ab4f8">' + e.message + '</span><br>'
-         + '<span style="font-size:12px;color:#8ab4f8">核对：files/' + ggbFile.split('/').pop() + ' 与 web3d.nocache.js 是否 200</span>');
+         + '<span style="font-size:12px;color:#8ab4f8">' + e.message + '</span>');
       return;
     }
-    // 给引擎一点加载时间再撤遮罩
     setTimeout(function () {
       var ld = document.getElementById('loading');
       if (ld) ld.style.display = 'none';
     }, 1800);
   }
 
-  if (document.readyState === 'complete') {
-    injectSafely();
-  } else {
-    window.addEventListener('load', injectSafely);
-  }
+  if (document.readyState === 'complete') injectSafely();
+  else window.addEventListener('load', injectSafely);
 
-  // ④ 兜底提示：6s 还在转圈，说明引擎依赖没拉下来
   setTimeout(function () {
     var ld = document.getElementById('loading');
     if (ld && ld.style.display !== 'none') {
       document.getElementById('loadingMsg').innerHTML +=
-        '<br><span style="font-size:12px;color:#fbbf24;display:inline-block;margin-top:10px;">'
-        + '⚠️ 引擎迟迟未就绪:F12→Network 搜 web3d.nocache.js 是否 404</span>';
+        '<br><span style="font-size:12px;color:#fbbf24;display:inline-block;margin-top:10px;">⚠️ 引擎迟迟未就绪:F12→Network 搜 web3d.nocache.js 是否 404</span>';
     }
   }, 6000);
 })();
